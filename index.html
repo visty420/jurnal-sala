@@ -140,9 +140,13 @@ select{width:100%;min-height:48px;font-size:16px;border:1px solid var(--line);bo
 .ded{padding:4px 14px 14px;background:var(--bg);border:2px solid var(--card);border-top:0;border-radius:0 0 14px 14px}
 .ded input{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px}
 .ded>label{display:grid;gap:4px;margin:10px 0}
-.exr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 44px;gap:6px 8px;padding:12px 0;border-top:1px solid var(--line);align-items:end}
-.exr .en{grid-column:1/4;font-weight:700}
-.exr label{font-size:12px;color:var(--mut);display:grid;gap:2px}.exr label input{text-align:center;font-weight:700;color:var(--ink)}
+.exr{padding:12px 0;border-top:1px solid var(--line)}
+.exr-h{display:flex;gap:8px;align-items:center}.exr .en{flex:1;font-weight:700}
+.tset{display:grid;grid-template-columns:3.4em minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center;margin-top:6px}
+.tset span{font-size:14px;color:var(--mut);font-weight:700}
+.tset input{text-align:center;font-weight:700}
+.tset-h{display:grid;grid-template-columns:3.4em minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;font-size:12px;color:var(--mut);text-align:center;margin-top:8px}
+.add-s{background:var(--card);font-weight:700;font-size:15px;padding:0 14px;margin-top:8px}
 .del-day{width:100%;color:var(--red);font-weight:600;font-size:15px;margin-top:4px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
 .chip{background:var(--card);padding:8px 16px;font-weight:700;display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}
@@ -197,6 +201,9 @@ let cur=LS.get('wt_cur',null), view='train', col=null, restLen=LS.get('wt_restle
 const keep=()=>{LS.set('wt_hist',hist);LS.set('wt_splits',splits);LS.set('wt_pend',pend);LS.set('wt_pdel',pdel)};
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const T=id=>splits.find(t=>t.id===id), D=(t,id)=>t?.days.find(d=>d.id===id);
+/* each exercise in a split day holds its own list of sets; older splits stored one kg / sets / reps triple */
+function normT(t){for(const d of t.days||[])d.ex=(d.ex||[]).map(e=>Array.isArray(e.sets)?{n:e.n??'',sets:e.sets}:{n:e.n??'',sets:Array.from({length:Math.min(Math.round(num(e.s))||0,12)},()=>({w:e.w??'',r:e.r??''}))});return t}
+splits.forEach(normT);
 const PRESETS={
  'Push / Pull / Legs':[['Push',['Împins cu bara la piept','Împins înclinat cu gantere','Împins deasupra capului','Ridicări laterale','Extensii triceps la cablu']],['Pull',['Tracțiuni','Ramat cu bara','Pulldown la helcometru','Face pull','Flexii cu bara']],['Legs',['Genuflexiuni','Îndreptări românești','Presa pentru picioare','Flexii femurali','Ridicări pe vârfuri']]],
  'Upper / Lower':[['Upper',['Împins cu bara la piept','Ramat cu bara','Împins deasupra capului','Pulldown la helcometru','Flexii cu bara','Extensii triceps la cablu']],['Lower',['Genuflexiuni','Îndreptări românești','Fandări','Flexii femurali','Ridicări pe vârfuri']]],
@@ -252,14 +259,15 @@ function startW(tpl){const now=new Date();
 function startDay(sid,did){const t=T(sid),d=D(t,did);if(!d)return;
  const prev=hist.find(w=>w.dayId===did);
  cur={id:'w_'+Date.now(),start:Date.now(),name:d.name||t.name,dayId:did,day:d.name,split:t.name,
-  ex:d.ex.filter(e=>String(e.n||'').trim()).map(e=>{const pe=prev?.ex.find(x=>x.n===e.n.trim());const k=Math.round(num(e.s))||pe?.sets.length||3;
-   return {n:e.n.trim(),sets:Array.from({length:Math.min(k,12)},(_,i)=>{const ps=pe?.sets[Math.min(i,pe.sets.length-1)];return {w:ps?ps.w:(e.w??''),r:ps?ps.r:(e.r??''),d:false}})}})};
+  ex:d.ex.filter(e=>String(e.n||'').trim()).map(e=>{const pe=prev?.ex.find(x=>x.n===e.n.trim());
+   const src=e.sets.length?e.sets:pe?.sets.length?pe.sets:[{w:'',r:''}];
+   return {n:e.n.trim(),sets:src.map(z=>({w:z.w??'',r:z.r??'',d:false}))}})};
  saveCur();view='train';render();scrollTo(0,0);if(!cur.ex.length)openPick()}
 function nextDay(t){const last=hist.find(w=>t.days.some(d=>d.id===w.dayId));if(!last)return t.days[0]?.id;
  const i=t.days.findIndex(d=>d.id===last.dayId);return t.days[(i+1)%t.days.length]?.id}
 function newSplit(k){const t={id:uid('t_'),created:Date.now(),name:k==='Gol'?'Split nou':k,
- days:PRESETS[k].map(([n,ex])=>({id:uid('d_'),name:n,ex:ex.map(x=>({n:x,w:'',s:3,r:8}))}))};
- putT(t,true);openD=t.days[0]?.id||null;render();toast('Split creat — completează kilogramele')}
+ days:PRESETS[k].map(([n,ex])=>({id:uid('d_'),name:n,ex:ex.map(x=>({n:x,sets:[]}))}))};
+ putT(t,true);openD=t.days[0]?.id||null;render();toast('Split creat — adaugă-ți seturile')}
 
 /* ---------- views ---------- */
 function vTrain(){
@@ -306,13 +314,13 @@ function vSplits(){
  <h3>Split nou</h3><div class="presets">${Object.keys(PRESETS).map(k=>`<button class="quick" data-preset="${esc(k)}"><span><b>${k==='Gol'?'Split gol':esc(k)}</b><span class="mut sm">${PRESETS[k].length?esc(PRESETS[k].map(d=>d[0]).join(' · '))+' — cu exerciții de pornire':'Adaugi tu zilele și exercițiile'}</span></span><span aria-hidden="true">+</span></button>`).join('')}</div>`}
 function dayEditor(t,d){const k=t.id+'|'+d.id;
  return `<div class="ded"><label class="sm mut">Numele zilei<input data-dname="${esc(k)}" value="${esc(d.name)}"></label>
- ${d.ex.map((e,i)=>`<div class="exr"><input class="en" list="exlist" data-ef="n" data-k="${esc(k)}|${i}" value="${esc(e.n)}" placeholder="Numele exercițiului" aria-label="Exercițiul ${i+1}">
-  <button class="x" data-erm="${esc(k)}|${i}" aria-label="Șterge exercițiul">×</button>
-  <label>kg<input inputmode="decimal" data-ef="w" data-k="${esc(k)}|${i}" value="${esc(e.w)}"></label>
-  <label>serii<input inputmode="numeric" data-ef="s" data-k="${esc(k)}|${i}" value="${esc(e.s)}"></label>
-  <label>repetări<input inputmode="numeric" data-ef="r" data-k="${esc(k)}|${i}" value="${esc(e.r)}"></label></div>`).join('')}
+ ${d.ex.map((e,i)=>`<div class="exr"><div class="exr-h"><input class="en" list="exlist" data-ef="n" data-k="${esc(k)}|${i}" value="${esc(e.n)}" placeholder="Numele exercițiului" aria-label="Exercițiul ${i+1}">
+  <button class="x" data-erm="${esc(k)}|${i}" aria-label="Șterge exercițiul">×</button></div>
+  ${e.sets.length?`<div class="tset-h"><span></span><span>kg</span><span>repetări</span><span></span></div>`:''}
+  ${e.sets.map((z,j)=>`<div class="tset"><span>Set ${j+1}</span><input inputmode="decimal" data-sf="w" data-k="${esc(k)}|${i}|${j}" value="${esc(z.w)}" aria-label="Kg setul ${j+1}"><input inputmode="numeric" data-sf="r" data-k="${esc(k)}|${i}|${j}" value="${esc(z.r)}" aria-label="Repetări setul ${j+1}"><button class="x" data-srm="${esc(k)}|${i}|${j}" aria-label="Șterge setul">×</button></div>`).join('')}
+  <button class="add-s" data-sadd="${esc(k)}|${i}">+ Set</button></div>`).join('')}
  <button class="add-set" data-eadd="${esc(k)}">+ Exercițiu</button>
- <p class="mut sm" style="margin:8px 0 0">După fiecare antrenament din ziua asta, kilogramele de aici se actualizează cu cea mai bună serie a ta.</p>
+ <p class="mut sm" style="margin:8px 0 0">După fiecare antrenament din ziua asta, seturile de aici se actualizează cu ce ai făcut efectiv.</p>
  <button class="del-day" data-ddel="${esc(k)}">Șterge ziua</button></div>`}
 function dayLabel(id){for(const t of splits){const d=D(t,id);if(d)return t.name+' · '+(d.name||'Zi')}return hist.find(w=>w.dayId===id)?.day||'Zi'}
 function vCompare(){
@@ -411,7 +419,8 @@ $('#restbox').addEventListener('click',e=>{const b=e.target.closest('[data-radd]
 app.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(d.sname){const s=T(d.sname);if(s){s.name=t.value;putT(s)}return}
  if(d.dname){const [a,b]=d.dname.split('|'),s=T(a),x=D(s,b);if(x){x.name=t.value;const h=t.closest('.dayc')?.querySelector('.day-t b');if(h)h.textContent=t.value||'Zi fără nume';putT(s)}return}
- if(d.ef){const [a,b,i]=d.k.split('|'),s=T(a),x=D(s,b)?.ex[i];if(x){x[d.ef]=d.ef==='n'?t.value:t.value.replace(/[^\d.,]/g,'');putT(s)}return}
+ if(d.ef){const [a,b,i]=d.k.split('|'),s=T(a),x=D(s,b)?.ex[i];if(x){x.n=t.value;putT(s)}return}
+ if(d.sf){const [a,b,i,j]=d.k.split('|'),s=T(a),z=D(s,b)?.ex[i]?.sets[j];if(z){z[d.sf]=t.value.replace(/[^\d.,]/g,'');putT(s)}return}
  if(t.id==='wname'&&cur){cur.name=t.value;saveCur();return}
  if(t.dataset.f&&cur){cur.ex[t.dataset.e].sets[t.dataset.s][t.dataset.f]=t.value.replace(/[^\d.,]/g,'');saveCur()}});
 app.addEventListener('change',e=>{if(e.target.id==='exsel'){vProg.sel=e.target.value;drawChart()}
@@ -425,8 +434,11 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
  if(d.dadd){const s=T(d.dadd);if(s){const n={id:uid('d_'),name:'Zi '+(s.days.length+1),ex:[]};s.days.push(n);openD=n.id;putT(s,true);render();
   setTimeout(()=>{const i=app.querySelector(`[data-dname="${s.id}|${n.id}"]`);i?.focus();i?.select()},30)}return}
  if(d.ddel){const [a,c]=d.ddel.split('|'),s=T(a),x=D(s,c);if(x&&(!x.ex.length||await ask(`Ștergi ziua „${x.name}” cu ${x.ex.length} exerciții?`,'Șterge'))){s.days=s.days.filter(y=>y!==x);putT(s,true);render()}return}
- if(d.eadd){const [a,c]=d.eadd.split('|'),s=T(a),x=D(s,c);if(x){const l=x.ex[x.ex.length-1];x.ex.push({n:'',w:'',s:l?.s||3,r:l?.r||8});putT(s);render();
+ if(d.eadd){const [a,c]=d.eadd.split('|'),s=T(a),x=D(s,c);if(x){x.ex.push({n:'',sets:[]});putT(s);render();
   setTimeout(()=>app.querySelector(`[data-k="${a}|${c}|${x.ex.length-1}"]`)?.focus(),30)}return}
+ if(d.sadd){const [a,c,i]=d.sadd.split('|'),s=T(a),x=D(s,c)?.ex[i];if(x){const l=x.sets[x.sets.length-1];x.sets.push({w:l?.w??'',r:l?.r??''});putT(s);render();
+  setTimeout(()=>app.querySelector(`[data-sf="w"][data-k="${a}|${c}|${i}|${x.sets.length-1}"]`)?.focus(),30)}return}
+ if(d.srm){const [a,c,i,j]=d.srm.split('|'),s=T(a),x=D(s,c)?.ex[i];if(x){x.sets.splice(+j,1);putT(s);render()}return}
  if(d.erm){const [a,c,i]=d.erm.split('|'),s=T(a),x=D(s,c);if(x){x.ex.splice(+i,1);putT(s);render()}return}
  if(b.id==='go')return startW();
  if(d.rep){const w=hist.find(x=>x.id===d.rep);if(cur&&!(await ask('Ai deja un antrenament în desfășurare. Îl înlocuiești?','Înlocuiește')))return;return startW(w)}
@@ -448,7 +460,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
   let cmpMsg='';
   if(w.dayId){const {prev,rows}=compareSession(w);if(prev){const c=tally(rows);cmpMsg=` · față de data trecută: ▲${c.up} =${c.same} ▼${c.down}`}
    for(const t of splits){const dd=D(t,w.dayId);if(!dd)continue;
-    for(const te of dd.ex){const we=ex.find(x=>x.n===String(te.n).trim());if(we){const tp=top(we.sets);te.w=tp.w;te.r=tp.r;te.s=we.sets.length}}putT(t,true)}}
+    for(const te of dd.ex){const we=ex.find(x=>x.n===String(te.n).trim());if(we)te.sets=we.sets.map(z=>({w:z.w,r:z.r}))}putT(t,true)}}
   const prsNew=ex.filter(x=>{const best=Math.max(0,...hist.flatMap(h=>h.ex.filter(y=>y.n===x.n).flatMap(y=>y.sets.map(s=>num(s.w)))));return best>0&&Math.max(...x.sets.map(s=>s.w))>best}).map(x=>x.n);
   cur=null;rest=null;drawRest();saveCur();await putW(w);view='hist';render();
   if(w.dayId&&cmpMsg)view='prog',vCompare.sel=w.dayId;render();scrollTo(0,0);
@@ -463,7 +475,7 @@ app.addEventListener('change',async e=>{if(e.target.id!=='bfile'||!e.target.file
  try{const d=JSON.parse(await e.target.files[0].text());if(d.app!=='jurnal-sala')throw 0;
   const have=new Set([...hist,...splits].map(x=>x.id));let n=0;
   for(const w of d.hist||[])if(w?.id&&!have.has(w.id)){hist.push(w);n++}
-  for(const t of d.splits||[])if(t?.id&&!have.has(t.id)){splits.push(t);n++}
+  for(const t of d.splits||[])if(t?.id&&!have.has(t.id)){splits.push(normT(t));n++}
   hist.sort((a,b)=>b.start-a.start);keep();render();toast(n?`Importat: ${n} elemente noi`:'Nimic nou — totul era deja aici')}
  catch(err){toast('Fișierul nu e un backup valid')}});
 /* icon drawn in code, so the home-screen icon works even if the PNG files are missing */
